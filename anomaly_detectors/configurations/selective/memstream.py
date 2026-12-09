@@ -52,10 +52,8 @@ class MemStream:
         x = self.flat(windows)[:self.config["memory_len"]]
         self.mem_data = x.clone()
         self.refresh_stats()
-        optimizer, loss_fn = (
-            torch.optim.Adam(list(self.encoder.parameters()) + list(self.decoder.parameters()), lr=self.config["lr"]),
-            nn.MSELoss(),
-        )
+        optimizer, loss_fn = (torch.optim.Adam(list(self.encoder.parameters()) + list(self.decoder.parameters()), lr=self.config["lr"]),
+                              nn.MSELoss())
         new = self.normalize(x)
         for epoch in range(self.config["epochs"]):
             optimizer.zero_grad()
@@ -97,17 +95,8 @@ class MemStream:
     def save_state(self, path):
         path = Path(path)
         path.mkdir(parents=True, exist_ok=True)
-        torch.save(
-            dict(
-                config=self.config,
-                encoder=self.encoder.state_dict(),
-                decoder=self.decoder.state_dict(),
-                memory=self.memory,
-                mem_data=self.mem_data,
-                count=self.count,
-            ),
-            path / "memstream.pt",
-        )
+        torch.save(dict(config=self.config, encoder=self.encoder.state_dict(), decoder=self.decoder.state_dict(), memory=self.memory,
+                        mem_data=self.mem_data, count=self.count), path / "memstream.pt")
         (path / "config.json").write_text(json.dumps(self.config, indent=2))
 
     @classmethod
@@ -138,8 +127,7 @@ class MemStreamScorer:
 class MemStreamPolicy(Policy):
     def __init__(self, detector, arm):
         super().__init__(detector)
-        self.arm, self.name = arm, "memstream" if arm == "memstream" else f"memstream_{arm}"
-        self.order = None
+        self.arm, self.order = arm, None
 
     # The replay hands the block node by node, so remember the time order of its windows for the memory write.
     def step(self, windows, stamp, node_ends):
@@ -151,12 +139,12 @@ class MemStreamPolicy(Policy):
     def learn(self, windows, labels):
         return super().learn(windows[self.order], labels[self.order])
 
-    def admit(self, windows, scores, stamp):
+    def select(self, windows, scores, stamp):
         if self.arm == "frozen":
-            return np.zeros(len(scores), bool)
+            return np.zeros(len(scores), np.int8)
         if self.arm == "unrestricted":
-            return np.ones(len(scores), bool)
-        return scores <= self.detector.memstream.config["beta"]
+            return np.ones(len(scores), np.int8)
+        return (scores <= self.detector.memstream.config["beta"]).astype(np.int8)
 
 
 def fit(sets, mean, std, out, log=print):

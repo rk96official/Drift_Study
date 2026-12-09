@@ -23,9 +23,6 @@ class LinearAdapter:
             p.requires_grad = False
         self.forecaster, self.shared, self.alpha, self.scaled_nodes = forecaster, shared, alpha, set(scaled_nodes)
         self.lr, self.gating_init = float(lr), float(gating_init)
-        self.config = dict(
-            base_model.config, updater="linear_adapter", adapter_lr=self.lr, gating_init=self.gating_init, shared=shared, alpha=alpha
-        )
         self.nodes, self.index, self.row_nodes, self.score_batch = [], {}, None, 4096
         self.params = {name: torch.zeros(self.shape(name, 0)) for name in self.PARAMS}
         self.momentum = {name: torch.zeros_like(p) for name, p in self.params.items()}
@@ -44,11 +41,8 @@ class LinearAdapter:
         if not new:
             return
         for name in self.PARAMS:
-            extra = (
-                torch.full(self.shape(name, len(new)), self.gating_init)
-                if name.startswith("g")
-                else torch.zeros(self.shape(name, len(new)))
-            )
+            extra = (torch.full(self.shape(name, len(new)),
+                                self.gating_init) if name.startswith("g") else torch.zeros(self.shape(name, len(new))))
             self.params[name] = torch.cat([self.params[name].detach(), extra]).requires_grad_(True)
             self.momentum[name] = torch.cat([self.momentum[name], torch.zeros_like(extra)])
         for n in new:
@@ -65,9 +59,8 @@ class LinearAdapter:
             self.row_nodes = torch.zeros(sum(len(ends) for _, ends in node_ends), dtype=torch.long)
             return
         self.register([node for node, _ in node_ends])
-        self.row_nodes = torch.as_tensor(
-            np.concatenate([np.full(len(ends), self.index[node]) for node, ends in node_ends]), dtype=torch.long
-        )
+        self.row_nodes = torch.as_tensor(np.concatenate([np.full(len(ends), self.index[node]) for node, ends in node_ends]),
+                                         dtype=torch.long)
 
     def correction(self, xw, idx, side):
         w, b, g = self.params[f"w_{side}"][idx], self.params[f"b_{side}"][idx], self.params[f"g_{side}"][idx]
@@ -91,12 +84,8 @@ class LinearAdapter:
         if self.row_nodes is None or len(self.row_nodes) != len(windows):
             return self.base_model.score(windows)
         x = self.base_model.prepare(windows)
-        return torch.cat(
-            [
-                self.reconstruction_error(x[i : i + self.score_batch], self.row_nodes[i : i + self.score_batch])
-                for i in range(0, len(x), self.score_batch)
-            ]
-        ).numpy()
+        return torch.cat([self.reconstruction_error(x[i : i + self.score_batch], self.row_nodes[i : i + self.score_batch])
+                          for i in range(0, len(x), self.score_batch)]).numpy()
 
     # Gradient clip factor of each node over all six tensors, using the detector's own clip norm.
     def clip_factors(self, present):
@@ -146,20 +135,15 @@ class LinearAdapter:
                     p -= self.lr * (grad + MOMENTUM * self.momentum[name]) * mask
         return float(loss.item() / max(int(present.sum()), 1))
 
-    def encode(self, windows, normalize=True):
-        return self.base_model.encode(windows, normalize)
-
 
 # Every window updates the adapter, and each block first maps its windows to their nodes' parameters.
 class AdapterPolicy(Policy):
-    name = "unrestricted"
-
     def score(self, windows, node_ends):
         self.detector.bind_node_ends(node_ends)
         return self.detector.score(windows)
 
-    def admit(self, windows, scores, stamp):
-        return np.ones(len(scores), bool)
+    def select(self, windows, scores, stamp):
+        return np.ones(len(scores), np.int8)
 
     def apply_update(self, windows, admitted):
         self.detector.update(windows[admitted], self.steps, rows=np.flatnonzero(admitted))
@@ -177,9 +161,8 @@ def build(case_setup, kind):
     elif kind == "fleet":
         adapter = LinearAdapter(case_setup.base_model, case_setup.forecaster, shared=True)
     else:
-        adapter = LinearAdapter(
-            case_setup.base_model, case_setup.forecaster, alpha=1.0 / len(case_setup.fleet), scaled_nodes=nodes_with_reference(case_setup)
-        )
+        adapter = LinearAdapter(case_setup.base_model, case_setup.forecaster, alpha=1.0 / len(case_setup.fleet),
+                                scaled_nodes=nodes_with_reference(case_setup))
     return AdapterPolicy(adapter, SETTING["steps"])
 
 

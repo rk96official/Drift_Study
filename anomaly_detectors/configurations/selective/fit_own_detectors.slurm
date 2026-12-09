@@ -1,7 +1,7 @@
 #!/bin/bash
 #SBATCH --job-name=drift_own_detectors
-#SBATCH --output=/mnt/DISCL/home/rukadel/Drift_Anomaly_Study/anomaly_detectors/logs/own_detectors_%j.out
-#SBATCH --error=/mnt/DISCL/home/rukadel/Drift_Anomaly_Study/anomaly_detectors/logs/own_detectors_%j.err
+#SBATCH --output=anomaly_detectors/logs/own_detectors_%j.out
+#SBATCH --error=anomaly_detectors/logs/own_detectors_%j.err
 #SBATCH --partition=zen4
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
@@ -10,13 +10,10 @@
 #SBATCH --time=04:00:00
 #SBATCH --exclude=rpc-91-1
 
-# Fit the own detectors of Le et al. and MemStream on both datasets, 4 at a time with 16 threads each, into results/anomaly_detectors/<dataset>/{le,memstream}_s0.
-# Fits are built in a per-job folder and replace the saved fits only when all succeeded. Needs the MLP-AE seed 0 models and bash setup_external.sh.
-# FITS limits the run to a list of method:dataset pairs
-#   sbatch --export=ALL,FITS=le:m100 anomaly_detectors/configurations/selective/fit_own_detectors.slurm
-REPO=/mnt/DISCL/home/rukadel/Drift_Anomaly_Study
-cd ${REPO} || exit 1
-# Keep bytecode on the node's local disk so many workers do not flood the shared file server.
+# Fit the own detectors of Le et al. and MemStream on the CPU partition, side by side with 16 threads each.
+cd ${SLURM_SUBMIT_DIR:-.} || exit 1
+REPO=$(pwd -P)
+
 export PYTHONPYCACHEPREFIX=/tmp/drift_pycache_${SLURM_JOB_ID:-$$}
 set -o pipefail
 source ${DRIFT_VENV:-${REPO}/.venv}/bin/activate || { echo "=== no project venv: run bash setup_venv.sh first ==="; exit 1; }
@@ -42,7 +39,7 @@ export -f fit_one
 export BUILD LOGS
 
 rm -rf ${BUILD}
-FITS=${FITS:-memstream:cpu-partition memstream:m100 le:cpu-partition le:m100}
+FITS=${FITS:-memstream:cpu-partition le:cpu-partition}
 echo ${FITS} | tr ' ' '\n' | tr ':' ' ' | xargs -P 4 -L 1 bash -c 'fit_one $0 $1'
 if [ $? -ne 0 ]; then
     echo "=== a fit failed: $(date); ${OUT} left unchanged ==="

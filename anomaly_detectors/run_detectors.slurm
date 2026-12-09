@@ -9,8 +9,7 @@
 #SBATCH --mem=400G
 #SBATCH --time=06:00:00
 
-# Train the MLP-AE and GRU on both datasets and five seeds into results/anomaly_detectors, then write the per-row MLP-AE thresholds M2N2 needs.
-# Command to run sbatch --export=ALL,DETECTORS=gru,DATASETS=m100,SEEDS="0 1" anomaly_detectors/run_detectors.slurm
+# Train the MLP-AE and GRU on both datasets and five seeds, then write the per-row MLP-AE thresholds M2N2 needs.
 REPO=${SLURM_SUBMIT_DIR:-$PWD}
 DETECTORS=${DETECTORS:-"mlp_ae gru"}
 DATASETS=${DATASETS:-"cpu-partition m100"}
@@ -18,7 +17,6 @@ SEEDS=${SEEDS:-"0 1 2 3 4"}
 LOGS=${REPO}/anomaly_detectors/logs/train_${SLURM_JOB_ID}
 cd ${REPO} && source .venv/bin/activate || exit 1
 mkdir -p ${LOGS}
-# Bytecode goes to the node's local disk so the parallel workers do not flood the shared file server.
 export PYTHONPYCACHEPREFIX=/tmp/drift_pycache_${SLURM_JOB_ID} OMP_NUM_THREADS=32 MKL_NUM_THREADS=32 DRIFT_THREADS=32 PYTHONUNBUFFERED=1 LOGS
 
 # Four trainings at a time, each with its own log.

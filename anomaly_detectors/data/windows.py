@@ -5,7 +5,7 @@ import pandas as pd
 from numpy.lib.stride_tricks import sliding_window_view
 
 from anomaly_detectors.data.datasets import naive_utc, naive_utc_array
-from preprocessing.injection.placement import load_node
+from preprocessing.tables import load_node
 
 MAX_MISSING_PER_MINUTE = 0.10
 MAX_MISSING_CELL_FRACTION = 0.05
@@ -40,10 +40,8 @@ def window_all(flags, length):
 
 
 def reference_mask(dataset):
-    mask = pd.read_parquet(
-        dataset.prep / "evaluation" / dataset.mask_file,
-        columns=["timestamp", "node", "component", "usable_for_reference", "allocation_regime"],
-    )
+    mask = pd.read_parquet(dataset.prep / "evaluation" / dataset.mask_file,
+                           columns=["timestamp", "node", "component", "usable_for_reference", "allocation_regime"])
     mask["timestamp"] = naive_utc_array(mask.timestamp)
     return mask[(mask.component == dataset.component) & (mask.timestamp >= naive_utc(dataset.reference[0]))]
 
@@ -85,13 +83,8 @@ def draw_windows(node_values, local, owner, regimes, train_part, val_part, train
     scaler_idx = rng.choice(np.flatnonzero(train_part), min(dataset.scaler_windows, int(train_part.sum())), replace=False)
 
     def gather(idx):
-        return np.concatenate(
-            [
-                gather_windows(node_values[i], local[idx[owner[idx] == i]], window)
-                for i in range(len(node_values))
-                if (owner[idx] == i).any()
-            ]
-        )
+        return np.concatenate([gather_windows(node_values[i], local[idx[owner[idx] == i]], window) for i in range(len(node_values))
+                               if (owner[idx] == i).any()])
 
     sets = dict(train=gather(train_idx), validation=gather(val_idx), scaler=gather(scaler_idx))
     return sets, dict(train=train_idx, validation=val_idx, scaler=scaler_idx)
@@ -101,9 +94,7 @@ def draw_windows(node_values, local, owner, regimes, train_part, val_part, train
 def reference_windows(dataset, nodes, channels, window, rng, mask, log=print):
     started, per_node = time.perf_counter(), []
     for node in nodes:
-        values, ends, regimes, stamps = load_reference_node(dataset, node, channels, mask, window)
-        per_node.append((values, ends, regimes, stamps))
-        log(f"  {node}: {len(ends):,} candidate windows {dict(zip(*np.unique(regimes, return_counts=True)))}")
+        per_node.append(load_reference_node(dataset, node, channels, mask, window))
     regimes, stamps = np.concatenate([p[2] for p in per_node]), np.concatenate([p[3] for p in per_node])
     owner, local = np.concatenate([np.full(len(p[1]), i) for i, p in enumerate(per_node)]), np.concatenate([p[1] for p in per_node])
     train_part = stamps < naive_utc(dataset.validation_start)

@@ -35,16 +35,8 @@ def ledger_taus(ledger, segments, quantiles, min_windows, trail_hours=TRAIL_HOUR
     fixed = {s["deployment"]: s["tau_fixed"] for s in segments}
     for (deployment, node), idx in ledger.groupby(["deployment", "node"]).indices.items():
         tau_fixed = fixed[deployment]
-        per_hour = trailing_taus(
-            hours[idx],
-            hours[idx] + 1,
-            ledger.score.to_numpy()[idx],
-            np.ones(len(idx), bool),
-            quantiles,
-            trail_hours,
-            min_windows,
-            tau_fixed,
-        )
+        per_hour = trailing_taus(hours[idx], hours[idx] + 1, ledger.score.to_numpy()[idx], np.ones(len(idx), bool), quantiles, trail_hours,
+                                 min_windows, tau_fixed)
         taus[idx, 0] = tau_fixed
         taus[idx, 1:] = np.stack([per_hour[h] for h in hours[idx]])
     return taus

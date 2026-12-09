@@ -20,35 +20,13 @@ Dataset = namedtuple(
 )
 
 # The CPU partition reference is 97 % idle, so the training draw is balanced across allocation regimes.
-CPU_PARTITION = Dataset(
-    "cpu-partition",
-    "zen4",
-    PREPROCESSED / "cpu-partition",
-    "reference_mask.parquet",
-    ("2026-01-01 00:00:00+00", "2026-02-14 22:59:00+00"),
-    "2026-02-10 00:00:00+00",
-    1,
-    {"idle": 0.5, "partial": 0.25, "full": 0.25},
-    False,
-    1_000_000,
-    100_000,
-    500_000,
-)
+CPU_PARTITION = Dataset("cpu-partition", "zen4", PREPROCESSED / "cpu-partition", "reference_mask.parquet",
+                        ("2026-01-01 00:00:00+00", "2026-02-14 22:59:00+00"), "2026-02-10 00:00:00+00", 1,
+                        {"idle": 0.5, "partial": 0.25, "full": 0.25}, False, 1_000_000, 100_000, 500_000)
 # M100 trains on the development rack group g1 with one regime drawn without replacement.
-M100 = Dataset(
-    "m100",
-    "m100",
-    PREPROCESSED / "m100" / "g1",
-    "reference_mask_m100.parquet",
-    ("2020-05-01 00:00:00+00", "2020-07-01 00:00:00+00"),
-    "2020-06-27 00:00:00+00",
-    15,
-    {"all": 1.0},
-    True,
-    1_000_000,
-    100_000,
-    500_000,
-)
+M100 = Dataset("m100", "m100", PREPROCESSED / "m100" / "g1", "reference_mask_m100.parquet",
+               ("2020-05-01 00:00:00+00", "2020-07-01 00:00:00+00"), "2020-06-27 00:00:00+00", 15, {"all": 1.0}, True, 1_000_000, 100_000,
+               500_000)
 DATASETS = {d.name: d for d in (CPU_PARTITION, M100)}
 
 

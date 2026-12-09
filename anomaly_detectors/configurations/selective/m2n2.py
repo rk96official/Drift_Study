@@ -9,7 +9,7 @@ from anomaly_detectors.configurations.policy import Policy, scope
 from anomaly_detectors.data.datasets import DATASETS, model_dir
 from anomaly_detectors.data.windows import reference_mask, reference_nodes, reference_windows
 from anomaly_detectors.train import DETECTORS, validation_thresholds
-from preprocessing.injection.placement import x_columns
+from preprocessing.tables import x_columns
 
 # M2N2's three published MLP settings of test-time learning rate and detrender decay, for SWaT, SMD machine-1-4 and SMD machine-2-1.
 SETTINGS = {"swat": dict(ttlr=0.005, gamma=0.99999), "smd14": dict(ttlr=0.1, gamma=0.4), "smd21": dict(ttlr=0.05, gamma=0.99)}
@@ -21,7 +21,7 @@ ROW_THRESHOLDS = "row_thresholds.json"
 # The detector with a running per-channel mean that is subtracted from its input, and plain SGD on all of its weights.
 class M2N2Detector:
     def __init__(self, base_model, forecaster, ttlr, gamma):
-        self.base_model, self.forecaster, self.gamma, self.config = base_model, forecaster, gamma, base_model.config
+        self.base_model, self.forecaster, self.gamma = base_model, forecaster, gamma
         self.window, self.channels = base_model.config["window"], base_model.config["channels"]
         self.mean = torch.zeros(1, 1, self.channels)
         self.optimizer = torch.optim.SGD(base_model.parameters(), lr=ttlr)
@@ -64,18 +64,14 @@ class M2N2Detector:
     @torch.no_grad()
     def row_errors(self, windows, batch_size=8192):
         mean, self.mean = self.mean, torch.zeros_like(self.mean)
-        out = [
-            self.timestep_error(self.tensor(windows[i : i + batch_size])).flatten().cpu().numpy()
-            for i in range(0, len(windows), batch_size)
-        ]
+        out = [self.timestep_error(self.tensor(windows[i : i + batch_size])).flatten().cpu().numpy()
+               for i in range(0, len(windows), batch_size)]
         self.mean = mean
         return np.concatenate(out) if out else np.zeros(0, np.float32)
 
 
 # Every block after the reference period updates the running mean, is scored, and then feeds one masked update.
 class M2N2(Policy):
-    name = "m2n2"
-
     def __init__(self, detector, tau, reference_end):
         super().__init__(detector)
         self.tau, self.reference_end, self.observed = tau, reference_end, None
@@ -110,11 +106,8 @@ def row_tau(case_setup):
 
 
 def build(case_setup, setting):
-    return M2N2(
-        M2N2Detector(case_setup.base_model, case_setup.forecaster, **{**SETTINGS, **GRID}[setting]),
-        row_tau(case_setup),
-        case_setup.reference_end,
-    )
+    return M2N2(M2N2Detector(case_setup.base_model, case_setup.forecaster, **{**SETTINGS, **GRID}[setting]), row_tau(case_setup),
+                case_setup.reference_end)
 
 
 def layout(setting):
@@ -133,18 +126,7 @@ def write_row_thresholds(dataset_name, seed):
     if any(not np.isclose(rebuilt[k], saved[k], rtol=1e-6, atol=0) for k in saved):
         raise SystemExit(f"{dataset_name} mlp_ae s{seed}: rebuilt validation draw gives {rebuilt}, saved thresholds are {saved}")
     rows = M2N2Detector(base_model, False, **SETTINGS["swat"]).row_errors(sets["validation"])
-    out = dict(
-        source="validation draw of the backbone, per-row error without the detrender",
-        validation_windows=len(sets["validation"]),
-        rows=len(rows),
-        window_thresholds=rebuilt,
-        **validation_thresholds(rows),
-    )
-    (folder / ROW_THRESHOLDS).write_text(json.dumps(out, indent=2))
-    print(
-        f"  {dataset_name} mlp_ae s{seed}: window q0.99 {rebuilt['q0.99']:.4f} matches the saved model, row q0.99 {out['q0.99']:.4f}",
-        flush=True,
-    )
+    (folder / ROW_THRESHOLDS).write_text(json.dumps(validation_thresholds(rows), indent=2))
 
 
 def main():

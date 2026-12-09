@@ -69,17 +69,8 @@ def channel_features(uniq, M, W, stats, wanted):
             wb = column_quantiles(WB, [0.5])[0]
             known = np.isfinite(WB)
             zero = np.where(known.sum(axis=0) > 0, (WB == 0).sum(axis=0) / np.maximum(known.sum(axis=0), 1), np.nan)
-            feats = [
-                (q10 - med) / scale,
-                (q50 - med) / scale,
-                (q90 - med) / scale,
-                (q100 - med) / scale,
-                (pq50 - med) / scale,
-                (pq90 - med) / scale,
-                np.log((wb + eps) / (width + eps)),
-                zero,
-                fill,
-            ]
+            feats = [(q10 - med) / scale, (q50 - med) / scale, (q90 - med) / scale, (q100 - med) / scale, (pq50 - med) / scale,
+                     (pq90 - med) / scale, np.log((wb + eps) / (width + eps)), zero, fill]
             block = np.stack(feats, axis=1)
             block[fill < MIN_FILL] = np.nan
             block[:, -1] = fill

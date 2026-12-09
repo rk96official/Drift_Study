@@ -18,8 +18,6 @@ class NoScreen:
 # Scores an hour block, labels the windows allowed to update the model and applies one update. Every policy and wrapper offers the same
 # methods, and node_ends always lists each node with the ends of its windows in the block.
 class Policy:
-    name = "frozen"
-
     def __init__(self, detector, steps=1):
         self.detector, self.steps, self.updates = detector, steps, 0
         self.screen, self.own_threshold = NoScreen(), None
@@ -37,11 +35,9 @@ class Policy:
         labels = self.select(windows, scores, stamp)
         return scores, labels != 0, self.learn(windows, labels)
 
+    # Labels of the windows allowed to update the model, nonzero when admitted.
     def select(self, windows, scores, stamp):
-        return self.admit(windows, scores, stamp).astype(np.int8)
-
-    def admit(self, windows, scores, stamp):
-        return np.zeros(len(scores), bool)
+        return np.zeros(len(scores), np.int8)
 
     def learn(self, windows, labels):
         admitted = labels != 0
@@ -55,41 +51,13 @@ class Policy:
         self.detector.update(windows[admitted], self.steps)
 
 
-# Base of the classes that wrap a policy. Each method passes through unless the wrapper changes it.
+# Base of the classes that wrap a policy. Everything the wrapper does not define passes through to the wrapped policy.
 class PolicyWrapper:
     def __init__(self, policy):
         self.policy = policy
 
-    @property
-    def detector(self):
-        return self.policy.detector
-
-    @property
-    def screen(self):
-        return self.policy.screen
-
-    @property
-    def updates(self):
-        return self.policy.updates
-
-    @property
-    def own_threshold(self):
-        return self.policy.own_threshold
-
-    def pre_block(self, windows, stamp):
-        self.policy.pre_block(windows, stamp)
-
-    def score(self, windows, node_ends):
-        return self.policy.score(windows, node_ends)
-
-    def step(self, windows, stamp, node_ends):
-        return self.policy.step(windows, stamp, node_ends)
-
-    def select(self, windows, scores, stamp):
-        return self.policy.select(windows, scores, stamp)
-
-    def learn(self, windows, labels):
-        return self.policy.learn(windows, labels)
+    def __getattr__(self, name):
+        return getattr(self.__dict__["policy"], name)
 
 
 # The frozen detector never updates. Its thresholds are applied to the saved scores afterwards.

@@ -51,26 +51,26 @@ def replay(policy, stamps, fleet, window, ledger, block_rows):
 # Every scored window with its score at that moment, whether it was admitted, the update it fed, its block and whether the sensor check
 # flagged it.
 class Ledger:
-    def __init__(self):
-        self.nodes, self.stamps, self.scores, self.admitted, self.update_ids, self.decisions, self.screened = [], [], [], [], [], [], []
+    COLUMNS = ("node", "timestamp", "score", "admitted", "mutation_id", "decision_ts", "screened")
 
-    def add(self, node, stamps, scores, admitted, update_id, decision, screened):
-        self.nodes.append(np.full(len(stamps), node, dtype=object))
-        self.stamps.append(stamps)
-        self.scores.append(scores.astype(np.float32))
-        self.admitted.append(np.asarray(admitted, bool))
-        self.update_ids.append(np.where(admitted, update_id, -1).astype(np.int32))
-        self.decisions.append(np.full(len(stamps), decision, dtype="datetime64[ns]"))
-        self.screened.append(np.asarray(screened, bool))
+    def __init__(self):
+        self.parts = []
 
     # The update number is saved in the mutation_id column that the reads expect.
+    def add(self, node, stamps, scores, admitted, update_id, decision, screened):
+        n = len(stamps)
+        self.parts.append((np.full(n, node, dtype=object), stamps, scores.astype(np.float32), np.asarray(admitted, bool),
+                           np.where(admitted, update_id, -1).astype(np.int32), np.full(n, decision, dtype="datetime64[ns]"),
+                           np.asarray(screened, bool)))
+
+    def column(self, i):
+        return np.concatenate([p[i] for p in self.parts])
+
     def frame(self):
-        return pd.DataFrame(dict(node=np.concatenate(self.nodes), timestamp=np.concatenate(self.stamps), score=np.concatenate(self.scores),
-                                 admitted=np.concatenate(self.admitted), mutation_id=np.concatenate(self.update_ids),
-                                 decision_ts=np.concatenate(self.decisions), screened=np.concatenate(self.screened)))
+        return pd.DataFrame({name: self.column(i) for i, name in enumerate(self.COLUMNS)})
 
     def summary(self):
-        admitted, update_ids = np.concatenate(self.admitted), np.concatenate(self.update_ids)
+        admitted, update_ids = self.column(3), self.column(4)
         return dict(windows=int(len(admitted)), admitted=int(admitted.sum()), updates=int(len(np.unique(update_ids[update_ids >= 0]))))
 
 
@@ -144,6 +144,5 @@ class PairedScoring(PolicyWrapper):
     def frame(self):
         if not self.scores:
             return pd.DataFrame(columns=["node", "timestamp", "twin_score"])
-        return pd.DataFrame(
-            dict(node=np.concatenate(self.nodes), timestamp=np.concatenate(self.ends), twin_score=np.concatenate(self.scores))
-        )
+        return pd.DataFrame(dict(node=np.concatenate(self.nodes), timestamp=np.concatenate(self.ends),
+                                 twin_score=np.concatenate(self.scores)))

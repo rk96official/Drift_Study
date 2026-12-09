@@ -11,7 +11,7 @@ from anomaly_detectors.data.datasets import DATASETS, THRESHOLD_QUANTILES, model
 from anomaly_detectors.data.windows import reference_mask, reference_nodes, reference_windows
 from anomaly_detectors.gru.model import SETTINGS as GRU_SETTINGS, GruForecaster
 from anomaly_detectors.mlp_ae.model import SETTINGS as MLP_AE_SETTINGS, MlpAutoencoder
-from preprocessing.injection.placement import x_columns
+from preprocessing.tables import x_columns
 
 DETECTORS = {"mlp_ae": (MlpAutoencoder, MLP_AE_SETTINGS), "gru": (GruForecaster, GRU_SETTINGS)}
 
@@ -46,23 +46,11 @@ def train(detector_name, dataset_name, seed, out):
     val_scores = detector.score(sets["validation"])
     thresholds = validation_thresholds(val_scores)
     detector.save_state(out)
-    summary = dict(
-        detector=detector_name,
-        dataset=dataset_name,
-        seed=seed,
-        component=dataset.component,
-        channels=channels,
-        nodes=nodes,
-        reference=list(dataset.reference),
-        validation_start=dataset.validation_start,
-        train_windows=int(len(sets["train"])),
-        train_regimes=sets["train_regimes"],
-        validation_windows=int(len(sets["validation"])),
-        validation_score_mean=float(val_scores.mean()),
-        thresholds=thresholds,
-        history=detector.history,
-        seconds=round(time.perf_counter() - started),
-    )
+    summary = dict(detector=detector_name, dataset=dataset_name, seed=seed, component=dataset.component, channels=channels, nodes=nodes,
+                   reference=list(dataset.reference), validation_start=dataset.validation_start, train_windows=int(len(sets["train"])),
+                   train_regimes=sets["train_regimes"], validation_windows=int(len(sets["validation"])),
+                   validation_score_mean=float(val_scores.mean()), thresholds=thresholds, history=detector.history,
+                   seconds=round(time.perf_counter() - started))
     (Path(out) / "training_summary.json").write_text(json.dumps(summary, indent=2))
     print(f"  {detector_name} {dataset_name} seed {seed}: thresholds {thresholds}, model in {out}", flush=True)
 

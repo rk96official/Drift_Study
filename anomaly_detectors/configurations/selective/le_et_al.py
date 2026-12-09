@@ -15,7 +15,7 @@ from anomaly_detectors.base_model import Z_CLIP
 from anomaly_detectors.configurations.policy import Policy, scope
 from anomaly_detectors.data.datasets import REPO, model_dir, naive_utc_array
 from anomaly_detectors.data.windows import gather_windows, window_validity
-from preprocessing.injection.placement import load_node
+from preprocessing.tables import load_node
 
 # Le et al. with its own detector, the TCN-VAE of the upstream code that setup_external.sh clones. Gradient profiles are clustered and a
 # batch is admitted by majority label.
@@ -24,13 +24,10 @@ LABELS, TARGET_LABELS, INFER_BATCH, BATCH = ("normal", "normal_drift", "abnormal
 MODEL_CONFIG = dict(TCN_FILTERS=64, NUM_TCN_BLOCKS=3, LATENT_DIM=10, KERNEL_SIZE=3, DROPOUT_RATE=0.2, ACTIVATION="relu", LEARNING_RATE=1e-3)
 ARMS, BOOTSTRAP_PER_CLASS, OVERSAMPLE = ("le", "frozen", "unrestricted"), 500, 6
 # Last month of labels the cluster bootstrap may use, before each dataset's test period.
-BOOTSTRAP_END_MONTH = {"zen4": "2026-07", "m100": "2021-07"}
+BOOTSTRAP_END_MONTH = {"zen4": "2026-07"}
 # Normal comes from the reference period, normal drift from benign drift after it, and abnormal from labelled faults.
-CLASS_FILTERS = {
-    "normal": "in_reference and \"label\" not in ('fault', 'excluded')",
-    "normal_drift": "not in_reference and \"label\" = 'benign_drift'",
-    "abnormal": "not in_reference and \"label\" = 'fault'",
-}
+CLASS_FILTERS = {"normal": "in_reference and \"label\" not in ('fault', 'excluded')",
+                 "normal_drift": "not in_reference and \"label\" = 'benign_drift'", "abnormal": "not in_reference and \"label\" = 'fault'"}
 
 
 # The full method and the unrestricted arm keep one state for the whole fleet. The frozen arm scores only the placements.
@@ -62,32 +59,13 @@ class LeGradientKMeans:
     def __init__(
         self, window, channels, epochs=20, batch_size=64, n_clusters=3, sample_per_class=500, update_every=5, min_batch_size=32, seed=0
     ):
-        self.config = dict(
-            window=window,
-            channels=channels,
-            epochs=epochs,
-            batch_size=batch_size,
-            n_clusters=n_clusters,
-            sample_per_class=sample_per_class,
-            update_every=update_every,
-            min_batch_size=min_batch_size,
-            seed=seed,
-            model=dict(MODEL_CONFIG, SEQUENCE_LENGTH=window, INPUT_FEATURES=channels),
-        )
+        self.config = dict(window=window, channels=channels, epochs=epochs, batch_size=batch_size, n_clusters=n_clusters,
+                           sample_per_class=sample_per_class, update_every=update_every, min_batch_size=min_batch_size, seed=seed,
+                           model=dict(MODEL_CONFIG, SEQUENCE_LENGTH=window, INPUT_FEATURES=channels))
         self.build_model, self.compute_all_gradients, self.CentroidUpdater = upstream()
         import tensorflow as tf
         tf.random.set_seed(seed)
-        (
-            self.tf,
-            self.model,
-            self.model_frozen,
-            self.step,
-            self.scaler,
-            self.kmeans,
-            self.cluster_to_label,
-            self.composition,
-            self.updater,
-        ) = (tf, None, None, None, None, None, None, None, None)
+        self.tf, self.model = tf, None
 
     def new_model(self):
         model = self.build_model(self.config["model"])
@@ -114,35 +92,21 @@ class LeGradientKMeans:
         return self
 
     def gradients(self, windows):
-        return (
-            self.compute_all_gradients(self.model_frozen, windows.astype(np.float32), infer_batch=INFER_BATCH)
-            .reshape(len(windows), -1)
-            .astype(np.float64)
-        )
+        return (self.compute_all_gradients(self.model_frozen, windows.astype(np.float32),
+                                           infer_batch=INFER_BATCH).reshape(len(windows), -1).astype(np.float64))
 
     # Cluster a balanced sample of labelled profiles and name each cluster by its majority label.
-    def fit_clusters(self, windows, labels, log=print):
+    def fit_clusters(self, windows, labels):
         grads, labels, rng = self.gradients(windows), np.asarray(labels), np.random.default_rng(self.config["seed"])
         self.scaler = StandardScaler().fit(grads)
-        pick = np.concatenate(
-            [
-                rng.choice(np.flatnonzero(labels == l), min(self.config["sample_per_class"], int((labels == l).sum())), replace=False)
-                for l in LABELS
-                if (labels == l).any()
-            ]
-        )
-        self.kmeans = KMeans(n_clusters=self.config["n_clusters"], random_state=self.config["seed"], n_init=10).fit(
-            self.scaler.transform(grads[pick])
-        )
-        assigned = self.kmeans.labels_
-        self.composition = {
-            int(c): {k: int(v) for k, v in Counter(labels[pick][assigned == c]).items()} for c in range(self.config["n_clusters"])
-        }
-        self.cluster_to_label = {c: (max(counts, key=counts.get) if counts else "unknown") for c, counts in self.composition.items()}
-        self.updater = self.CentroidUpdater(
-            self.kmeans, self.cluster_to_label, update_every=self.config["update_every"], target_labels=list(TARGET_LABELS)
-        )
-        log(f"  clusters -> labels {self.cluster_to_label}; composition {self.composition}")
+        pick = np.concatenate([rng.choice(np.flatnonzero(labels == l), min(self.config["sample_per_class"], int((labels == l).sum())),
+                                          replace=False) for l in LABELS if (labels == l).any()])
+        self.kmeans = KMeans(n_clusters=self.config["n_clusters"], random_state=self.config["seed"],
+                             n_init=10).fit(self.scaler.transform(grads[pick]))
+        counts = {c: Counter(labels[pick][self.kmeans.labels_ == c]) for c in range(self.config["n_clusters"])}
+        self.cluster_to_label = {c: (max(n, key=n.get) if n else "unknown") for c, n in counts.items()}
+        self.updater = self.CentroidUpdater(self.kmeans, self.cluster_to_label, update_every=self.config["update_every"],
+                                            target_labels=list(TARGET_LABELS))
 
     # The anomaly score is the distance to the nearest centroid labelled normal.
     def profile(self, windows):
@@ -175,10 +139,7 @@ class LeGradientKMeans:
         path.mkdir(parents=True, exist_ok=True)
         self.model.save_weights(str(path / "vae.weights.h5"))
         self.model_frozen.save_weights(str(path / "vae_frozen.weights.h5"))
-        joblib.dump(
-            dict(scaler=self.scaler, kmeans=self.kmeans, cluster_to_label=self.cluster_to_label, composition=self.composition),
-            path / "clusters.pkl",
-        )
+        joblib.dump(dict(scaler=self.scaler, kmeans=self.kmeans, cluster_to_label=self.cluster_to_label), path / "clusters.pkl")
         (path / "config.json").write_text(json.dumps(self.config, indent=2))
 
     # Restore a fitted state, including the optimizer of the adapted VAE.
@@ -193,15 +154,9 @@ class LeGradientKMeans:
         detector.model_frozen.load_weights(str(path / "vae_frozen.weights.h5"))
         detector.step = detector.compiled_step(detector.model)
         clusters = joblib.load(path / "clusters.pkl")
-        detector.scaler, detector.kmeans, detector.cluster_to_label, detector.composition = (
-            clusters["scaler"],
-            clusters["kmeans"],
-            clusters["cluster_to_label"],
-            clusters.get("composition"),
-        )
-        detector.updater = detector.CentroidUpdater(
-            detector.kmeans, detector.cluster_to_label, update_every=config["update_every"], target_labels=list(TARGET_LABELS)
-        )
+        detector.scaler, detector.kmeans, detector.cluster_to_label = clusters["scaler"], clusters["kmeans"], clusters["cluster_to_label"]
+        detector.updater = detector.CentroidUpdater(detector.kmeans, detector.cluster_to_label, update_every=config["update_every"],
+                                                    target_labels=list(TARGET_LABELS))
         return detector
 
 
@@ -217,8 +172,6 @@ class LeScorer:
         return scores
 
     def profiled(self, windows):
-        if self.cached is None or self.cached[0] is not windows:
-            raise RuntimeError("admission asked for a block that was not the last one scored")
         return self.cached[1:]
 
     def update(self, windows, steps=1):
@@ -229,7 +182,7 @@ class LeScorer:
 class LePolicy(Policy):
     def __init__(self, detector, arm):
         super().__init__(detector)
-        self.arm, self.batches, self.name = arm, 0, "le" if arm == "le" else f"le_{arm}"
+        self.arm, self.batches = arm, 0
 
     # Unrestricted batches feed the centroid update under their majority label when it is normal or normal drift, and under normal
     # otherwise.
@@ -260,7 +213,7 @@ class LePolicy(Policy):
 
 
 # Labelled windows for naming the clusters, drawn per class in a fixed hash order up to BOOTSTRAP_END_MONTH.
-def bootstrap_windows(dataset, channels, window, seed=0, log=print):
+def bootstrap_windows(dataset, channels, window, seed=0):
     picks, labels_file = [], dataset.prep / "evaluation" / f"sample_labels_{dataset.component}.parquet"
     for label, condition in CLASS_FILTERS.items():
         query = (f"select node, timestamp from '{labels_file}' where {condition} "
@@ -281,7 +234,6 @@ def bootstrap_windows(dataset, channels, window, seed=0, log=print):
             labels.append(group.label.to_numpy()[ok])
     windows, labels = np.concatenate(windows), np.concatenate(labels)
     keep = np.concatenate([np.flatnonzero(labels == l)[:BOOTSTRAP_PER_CLASS] for l in CLASS_FILTERS])
-    log(f"  bootstrap windows {dict(zip(*np.unique(labels[keep], return_counts=True)))}")
     return windows[keep], labels[keep]
 
 
@@ -290,8 +242,8 @@ def fit(sets, mean, std, out, dataset, channels, log=print):
     limit_tensorflow(int(os.getenv("DRIFT_THREADS", "16")))
     window = sets["train"].shape[1]
     model = LeGradientKMeans(window, sets["train"].shape[2]).fit(unit_scale(sets["train"], mean, std), log=log)
-    windows, labels = bootstrap_windows(dataset, channels, window, log=log)
-    model.fit_clusters(unit_scale(windows, mean, std), labels, log=log)
+    windows, labels = bootstrap_windows(dataset, channels, window)
+    model.fit_clusters(unit_scale(windows, mean, std), labels)
     model.save_state(out)
     tau = float(np.quantile(model.score(unit_scale(sets["validation"], mean, std)), 0.99))
     (Path(out) / "threshold.json").write_text(json.dumps(dict(tau=tau, quantile=0.99, windows=int(len(sets["validation"]))), indent=1))

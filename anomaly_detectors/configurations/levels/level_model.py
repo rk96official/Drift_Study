@@ -10,36 +10,18 @@ from threadpoolctl import threadpool_limits
 from anomaly_detectors.configurations.levels.features import hour_of, hours_of, hour_columns, hour_rows
 from anomaly_detectors.configurations.thresholds import trailing_taus
 from preprocessing.injection import overlay
-from preprocessing.injection.placement import x_columns
+from preprocessing.tables import x_columns
 
 # Calibrated frozen keeps the frozen model and predicts each node's log threshold from its telemetry, relative to its anchor month. The
 # margin is the smallest grid value whose held-out burden stays within TARGET times trailing frozen.
 TARGET, GRID, TRAIL_H, Q = 1.5, np.round(np.arange(0.0, 1.5001, 0.05), 2), 168, 0.99
 # Per dataset settings. Below min_windows the CPU level is undefined while M100 falls back to the fixed reference threshold.
 LEVEL_SETTINGS = {
-    "cpu-partition": SimpleNamespace(
-        anchor=("2026-03-01", "2026-04-01"),
-        load_start="2026-02-15",
-        train_end="2026-08-01",
-        stride=6,
-        held_out_groups=5,
-        live=("2026-05-01", "2026-07-01"),
-        min_windows=1000,
-        fallback="nan",
-        hourly_pool=True,
-    ),
-    "m100": SimpleNamespace(
-        anchor=("2020-08-01", "2020-09-01"),
-        load_start="2020-08-01",
-        train_end="2021-08-01",
-        stride=6,
-        held_out_groups=5,
-        live=("2021-01-01", "2021-03-01"),
-        min_windows=480,
-        fallback="tau",
-        hourly_pool=False,
-    ),
-}
+    "cpu-partition": SimpleNamespace(anchor=("2026-03-01", "2026-04-01"), load_start="2026-02-15", train_end="2026-08-01", stride=6,
+                                     held_out_groups=5, live=("2026-05-01", "2026-07-01"), min_windows=1000, fallback="nan",
+                                     hourly_pool=True),
+    "m100": SimpleNamespace(anchor=("2020-08-01", "2020-09-01"), load_start="2020-08-01", train_end="2021-08-01", stride=6,
+                            held_out_groups=5, live=("2021-01-01", "2021-03-01"), min_windows=480, fallback="tau", hourly_pool=False)}
 # Feature rows to build for one record under one fault family, or natural for the recording without a fault.
 RecordTask = namedtuple("RecordTask", "dataset_name dataset record family k nodes wanted end")
 
@@ -93,21 +75,15 @@ def node_rows(settings, dataset, paths, node, wanted, end):
 def pool_hours(settings):
     if settings.hourly_pool:
         return np.arange(hour_of(settings.anchor[1]), hour_of(settings.train_end))
-    return np.union1d(
-        np.arange(hour_of(settings.anchor[1]), hour_of(settings.train_end), settings.stride),
-        np.arange(hour_of(settings.live[0]), hour_of(settings.live[1])),
-    )
+    return np.union1d(np.arange(hour_of(settings.anchor[1]), hour_of(settings.train_end), settings.stride),
+                      np.arange(hour_of(settings.live[0]), hour_of(settings.live[1])))
 
 
 def pool_task(task):
     dataset_name, dataset, node = task
     settings = LEVEL_SETTINGS[dataset_name]
-    return (
-        node_rows(settings, dataset, level_channels(dataset), node, pool_hours(settings), settings.train_end)
-        .assign(node=node)
-        .rename_axis("hour")
-        .reset_index()
-    )
+    return (node_rows(settings, dataset, level_channels(dataset), node, pool_hours(settings),
+                      settings.train_end).assign(node=node).rename_axis("hour").reset_index())
 
 
 # Feature rows of a record's nodes without a fault or under one fault family.
@@ -117,13 +93,8 @@ def record_task(task):
     overlay.clear()
     if family != "natural":
         overlay.register(dataset, record, family, k)
-    rows = [
-        node_rows(settings, dataset, level_channels(dataset), n, wanted, end)
-        .assign(node=n, family=family)
-        .rename_axis("hour")
-        .reset_index()
-        for n in nodes
-    ]
+    rows = [node_rows(settings, dataset, level_channels(dataset), n, wanted,
+                      end).assign(node=n, family=family).rename_axis("hour").reset_index() for n in nodes]
     overlay.clear()
     return pd.concat(rows, ignore_index=True)
 
@@ -131,12 +102,8 @@ def record_task(task):
 # Pool rows that train the model are the given nodes on every sixth hour before the training end with a known target.
 def training_rows(settings, rows, nodes, y):
     hour = rows.hour.to_numpy()
-    return (
-        rows.node.isin(nodes).to_numpy()
-        & ((hour - hour_of(settings.anchor[1])) % settings.stride == 0)
-        & (hour < hour_of(settings.train_end))
-        & np.isfinite(y)
-    )
+    on_stride = (hour - hour_of(settings.anchor[1])) % settings.stride == 0
+    return rows.node.isin(nodes).to_numpy() & on_stride & (hour < hour_of(settings.train_end)) & np.isfinite(y)
 
 
 def fit(settings, rows, y, nodes, threads):
@@ -194,9 +161,8 @@ def margins_from(settings, t, s, pred, target, tau_fixed):
 # Burden relative to trailing frozen at every margin, and the smallest margin within the target.
 def select_margin(margins, grid=GRID, target=TARGET):
     base = float(np.mean([a.mean() for _, a in margins]))
-    curve = pd.DataFrame(
-        [dict(b=float(b), pool_fraction=float(np.mean([(z > b).mean() for z, _ in margins])), admit_all=base) for b in grid]
-    )
+    curve = pd.DataFrame([dict(b=float(b), pool_fraction=float(np.mean([(z > b).mean() for z, _ in margins])), admit_all=base)
+                          for b in grid])
     curve["ratio"] = curve.pool_fraction / curve.admit_all
     ok = curve[curve.ratio <= target]
     return (float(ok.b.min()) if len(ok) else float(grid[-1])), curve

@@ -7,16 +7,8 @@ import torch
 from scipy.stats import ks_2samp
 
 from anomaly_detectors.configurations.periodic.refit_data import utc
-from anomaly_detectors.configurations.periodic.monthly import (
-    SMOKE,
-    MonthlyTask,
-    case_dir,
-    refit_nodes,
-    family_parts,
-    model_tag,
-    score_pair,
-    write_case,
-)
+from anomaly_detectors.configurations.periodic.monthly import (SMOKE, MonthlyTask, case_dir, refit_nodes, family_parts, model_tag,
+                                                               score_pair, write_case)
 from anomaly_detectors.configurations.periodic.refit import CARRY, make_retrain_setup, score_segment, train_one
 from anomaly_detectors.data.datasets import group_dataset, load_record
 from preprocessing.injection import overlay
@@ -87,9 +79,8 @@ def run_task(task):
     if family:
         overlay.register(dataset, record, *family_parts(family))
     size = dict(epochs=SMOKE["epochs"], train_windows=SMOKE["train_windows"]) if task.smoke else {}
-    models = triggered_models(
-        retrain_setup, record, nodes, model_tag(retrain_setup, task.record, family, "blind", task.smoke), lines.append, size
-    )
+    models = triggered_models(retrain_setup, record, nodes, model_tag(retrain_setup, task.record, family, "blind", task.smoke),
+                              lines.append, size)
     led, calib, unmodified, records = score_pair(retrain_setup, models, placed, bool(family))
     summary = dict(dataset=task.dataset, group=task.group, detector=task.detector, seed=task.seed, record=task.record, family=family,
                    configuration="monthly_triggered", arm="triggered", nodes=placed, corpus_nodes=len(nodes), refits=[d for d, _ in models],

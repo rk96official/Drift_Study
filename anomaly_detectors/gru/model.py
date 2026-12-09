@@ -3,10 +3,8 @@ from torch import nn
 from anomaly_detectors.base_model import WindowModel
 
 # One layer of 64 units. Nine rows predict the tenth on the CPU partition and three predict the fourth on M100.
-SETTINGS = {
-    "cpu-partition": dict(window=10, latent=64, lr=1e-3, weight_decay=1e-4, batch_size=256, epochs=30, warmup_epochs=5),
-    "m100": dict(window=4, latent=64, lr=1e-3, weight_decay=1e-4, batch_size=256, epochs=30, warmup_epochs=5),
-}
+SETTINGS = {"cpu-partition": dict(window=10, latent=64, lr=1e-3, weight_decay=1e-4, batch_size=256, epochs=30, warmup_epochs=5),
+            "m100": dict(window=4, latent=64, lr=1e-3, weight_decay=1e-4, batch_size=256, epochs=30, warmup_epochs=5)}
 
 
 # Runs a GRU over every row but the last and returns its final hidden state.
@@ -31,11 +29,6 @@ class ForecastHead(nn.Module):
 
 # Predicts the last row of the window from the rows before it, scored by the mean squared error of that prediction.
 class GruForecaster(WindowModel):
-    def __init__(self, window, channels, *args, **kwargs):
-        if window < 2:
-            raise ValueError("the GRU forecaster needs a window of at least 2 rows")
-        super().__init__(window, channels, *args, **kwargs)
-
     @property
     def input_shape(self):
         return self.config["window"], self.config["channels"]

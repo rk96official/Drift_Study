@@ -9,14 +9,9 @@ from anomaly_detectors.configurations.policy import Policy, scope
 from anomaly_detectors.configurations.stream_replay import Ledger, load_fleet, replay
 
 # CANDI at the authors' six published settings. smd17 is also the setting the M100 runs use.
-SETTINGS = {
-    "smd17": dict(gating_init=0.5, lr=1e-3, steps=1),
-    "smd18": dict(gating_init=0.5, lr=0.1, steps=1),
-    "smd21": dict(gating_init=0.5, lr=0.03, steps=5),
-    "smd24": dict(gating_init=0.5, lr=0.01, steps=5),
-    "smd32": dict(gating_init=0.1, lr=0.03, steps=1),
-    "swat": dict(gating_init=0.5, lr=0.1, steps=5),
-}
+SETTINGS = {"smd17": dict(gating_init=0.5, lr=1e-3, steps=1), "smd18": dict(gating_init=0.5, lr=0.1, steps=1),
+            "smd21": dict(gating_init=0.5, lr=0.03, steps=5), "smd24": dict(gating_init=0.5, lr=0.01, steps=5),
+            "smd32": dict(gating_init=0.1, lr=0.03, steps=1), "swat": dict(gating_init=0.5, lr=0.1, steps=5)}
 ALPHA = 1.0
 MIN_SAMPLES, CHI2_P, BANK_WINDOWS = 16, 0.05, 100_000
 
@@ -32,9 +27,8 @@ class LatentBank:
     def collect(self, scores, latents):
         take = min(BANK_WINDOWS - len(self.bank_scores), len(scores))
         if take > 0:
-            self.bank_scores, self.bank_latents = np.concatenate([self.bank_scores, scores[:take]]), np.concatenate(
-                [self.bank_latents, latents[:take]]
-            )
+            self.bank_scores, self.bank_latents = np.concatenate([self.bank_scores,
+                                                                  scores[:take]]), np.concatenate([self.bank_latents, latents[:take]])
             self.seen += take
             scores, latents = scores[take:], latents[take:]
         if len(scores):
@@ -56,10 +50,8 @@ class LatentBank:
             moderate = np.flatnonzero((s >= q1) & (s <= q3))
         if not len(moderate):
             moderate = np.arange(len(s))
-        self.banks = {
-            name: (bank, (bank @ self.precision * bank).sum(1))
-            for name, bank in (("hard", z[np.argpartition(s, -k)[-k:]]), ("moderate", z[moderate]))
-        }
+        self.banks = {name: (bank, (bank @ self.precision * bank).sum(1))
+                      for name, bank in (("hard", z[np.argpartition(s, -k)[-k:]]), ("moderate", z[moderate]))}
         self.gate, self.ready = float(chi2.ppf(CHI2_P, df=z.shape[1])), True
 
     # True for latents farther than the gate from every latent of the bank.
@@ -94,17 +86,13 @@ class OfficialSana(nn.Module):
 # rows and the predicted row.
 class SanaAdapter:
     def __init__(self, base_model, forecaster, gating_init, lr):
-        self.base_model, self.window, self.channels, self.forecaster = (
-            base_model,
-            base_model.config["window"],
-            base_model.config["channels"],
-            forecaster,
-        )
+        self.base_model, self.window, self.channels, self.forecaster = (base_model, base_model.config["window"],
+                                                                        base_model.config["channels"], forecaster)
         for p in base_model.parameters():
             p.requires_grad = False
         rows_in, rows_out = (self.window - 1, 1) if forecaster else (self.window, self.window)
         self.sana_in, self.sana_out = OfficialSana(rows_in, self.channels, gating_init), OfficialSana(rows_out, self.channels, gating_init)
-        self.config, self.lr, self.optimizer, self.score_batch = base_model.config, lr, None, 1024
+        self.lr, self.optimizer, self.score_batch = lr, None, 1024
 
     # The MLP-AE corrects the whole window and the GRU only its context rows.
     def corrected_input(self, x):
@@ -131,9 +119,8 @@ class SanaAdapter:
         x = self.base_model.prepare(windows)
         if self.optimizer is None:
             params = list(self.sana_in.parameters()) + list(self.sana_out.parameters())
-            self.optimizer = torch.optim.SGD(
-                params, lr=self.lr, momentum=0.9, nesterov=True, weight_decay=self.base_model.config["weight_decay"]
-            )
+            self.optimizer = torch.optim.SGD(params, lr=self.lr, momentum=0.9, nesterov=True,
+                                             weight_decay=self.base_model.config["weight_decay"])
         for _ in range(steps):
             loss = self.reconstruction_error(x).mean()
             self.optimizer.zero_grad()
@@ -151,8 +138,6 @@ class SanaAdapter:
 # During the last reference days the bank collects every block. Later, high-scoring windows close to the hard bank and low-scoring windows
 # close to the moderate bank are buffered apart, and each buffer feeds an update once it holds MIN_SAMPLES windows.
 class Candi(Policy):
-    name = "candi"
-
     def __init__(self, detector, tau, reference_end, validation_start, latent_dim, alpha, steps):
         super().__init__(detector, steps)
         self.tau, self.reference_end, self.validation_start, self.previous_stamp = tau, reference_end, validation_start, None
@@ -190,15 +175,8 @@ class Candi(Policy):
 def build(case_setup, setting="smd17"):
     s = SETTINGS[setting]
     detector = SanaAdapter(case_setup.base_model, case_setup.forecaster, s["gating_init"], s["lr"])
-    policy = Candi(
-        detector,
-        case_setup.tau,
-        case_setup.reference_end,
-        case_setup.validation_start,
-        case_setup.base_model.config["latent"],
-        ALPHA,
-        s["steps"],
-    )
+    policy = Candi(detector, case_setup.tau, case_setup.reference_end, case_setup.validation_start, case_setup.base_model.config["latent"],
+                   ALPHA, s["steps"])
     stamps, data = load_fleet(case_setup.dataset, case_setup.nodes, case_setup.channels, case_setup.window, *case_setup.validation_span)
     replay(policy, stamps, data, case_setup.window, Ledger(), case_setup.block)
     if not policy.bank.ready:
