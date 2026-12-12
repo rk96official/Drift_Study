@@ -7,5 +7,5 @@ VENV=${DRIFT_VENV:-${REPO}/.venv}
 "${VENV}/bin/python" -m pip install --quiet --upgrade pip
 "${VENV}/bin/python" -m pip install --quiet -r "${REPO}/requirements.txt"
 # SLURM opens each job's log before the job starts, so the log folders must exist first.
-mkdir -p "${REPO}"/{preprocessing,anomaly_detectors,runs,evaluation,visualization,extras}/logs
+mkdir -p "${REPO}"/{preprocessing,anomaly_detectors,runs,evaluation,visualization}/logs
 echo "ready, run source ${VENV}/bin/activate"

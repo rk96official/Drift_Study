@@ -44,7 +44,7 @@ Local and Shared run with a sensor check that keeps flatline and implausible-rat
 
 ## Results
 
-All figures are in [visualization/figures](visualization/figures) and the two tables in [visualization/tables](visualization/tables).
+All figures are in [visualization/figures](visualization/figures) and the tables in [visualization/tables](visualization/tables).
 
 ### Fig. 1, why it matters
 
@@ -56,7 +56,7 @@ All figures are in [visualization/figures](visualization/figures) and the two ta
 
 ![Fig. 3](visualization/figures/fig3_thermal_visibility.png)
 
-Under the 7-day 9 C heat ramp in the test period, both configurations detect almost every placement at least once. Calibrated frozen stays silent on 32 % (MLP-AE) and 13 % (GRU) of fault-days, while Local stays silent on 87 % and 90 %, with a median longest silent stretch of 28 and 25 days.
+Under the 7-day 9 C heat ramp in the test period, both configurations detect almost every placement at least once. Calibrated frozen stays silent on 32 % (MLP-AE) and 13 % (GRU) of fault-days, while Local stays silent on 87 % and 90 %, with a median longest silent stretch of 28 and 25 days. At the matched offsets both configurations reach nearly the same background rate, 2.54 and 2.55 episodes per node-day for MLP-AE and 3.71 and 3.73 for GRU, against targets of 2.69 and 3.85 ([achieved_rates](results/evaluation/cpu-partition/achieved_rates)).
 
 ### Table 4, each configuration as deployed
 
@@ -84,11 +84,24 @@ The change in D against each configuration's frozen version for offset, ramp, va
 
 (a) Local leaves at least 45 more silent points than calibrated frozen at every matched alarm level, in both periods. (b) The gap is already 24 (MLP-AE) and 42 (GRU) points at a 3 C rise, and grows with the rise. (c) Shared adaptation goes silent more often when more nodes carry the fault, from 53 % to 92 % (MLP-AE) between 12 and 109 stuck nodes.
 
-### Fig. 7, Marconi100
+### Fig. 7, a smaller learning rate
 
-![Fig. 7](visualization/figures/fig7_m100.png)
+![Fig. 7](visualization/figures/fig7_learning_rate.png)
+
+(a) Lowering Local's learning rate from 0.1 to 0.001 lowers its silent fault-days on test only from 87 % to 78 % (MLP-AE) and from 90 % to 80 % (GRU), still at least 45 points above calibrated frozen. (b) The smaller rate also follows the drift less, leaving 5.48 and 6.84 times as many unmodified windows above the February threshold as in February, against 4.39 and 4.36 at 0.1.
+
+### Fig. 8, Marconi100
+
+![Fig. 8](visualization/figures/fig8_m100.png)
 
 On M100 the adaptive configurations recall slightly more of the recorded events than trailing frozen (35.5 % for MLP-AE) but lower D on injected faults, while calibrated frozen trades a little event recall for a higher D. Under the 9 C ramp, Local with the sensor check stays silent 25.7 points more than calibrated frozen (MLP-AE).
+
+### Tables 6 to 9, sensitivity and follow-up
+
+- [table6_training_seeds.csv](visualization/tables/table6_training_seeds.csv): Local minus calibrated frozen in silent fault-days for training seeds 0 to 4. All 20 differences lie between 55 and 81 points and every 95 % interval excludes zero.
+- [table7_learning_rate.csv](visualization/tables/table7_learning_rate.csv): silent fault-days and fixed-threshold crossing ratio of Local at learning rates 0.1 to 0.001, beside the frozen references and the step scaled by 1/N.
+- [table8_m100_temperature.csv](visualization/tables/table8_m100_temperature.csv): mean core temperature changes on M100. The seven-day 9 C ramp adds a median 8.8 C by day 7, while the unmodified recordings change by a median 7.0 C and a 90th percentile of 19.6 C over the same span.
+- [table9_after_detection.csv](visualization/tables/table9_after_detection.csv): the longest stretch without a fault-attributable alarm, counted from the day after both configurations first detected the fault. On test, the median is 21 days under Local and 6 under calibrated frozen for MLP-AE, and 25 and 2 for GRU.
 
 ## Layout
 
@@ -129,5 +142,5 @@ Every step is a SLURM job submitted from the repository root. Finished replays a
 2. With `datasets/` in place, `sbatch preprocessing/run_preprocessing.slurm` builds the tables and fault placements of both systems into `results/preprocessing/`.
 3. `sbatch anomaly_detectors/run_detectors.slurm` trains both detectors, five seeds each. `sbatch anomaly_detectors/configurations/selective/fit_own_detectors.slurm` then fits the detectors of MemStream and Le et al.
 4. `runs/run_cpu.slurm` and `runs/run_m100.slurm` run the replays, and `runs/run_update_audit.slurm` the update audit. Their headers list the parts in order, with the reads of step 5 that some parts need first.
-5. `evaluation/run_cpu_read.slurm` and `evaluation/run_m100_read.slurm` run the reads, in the order given in their headers.
+5. `evaluation/run_cpu_read.slurm` and `evaluation/run_m100_read.slurm` run the reads, in the order given in their headers. The learning-rate and seed runs are `PART=learning_rate` and `PART=test_seeds` of `runs/run_cpu.slurm`, read with `READ=learning_rate` and `READ=seeds`. `READ=after_detection` and `READ=achieved_rates` read the main thermal runs again, and `READ=temperature_changes` of the M100 read measures the temperature changes of Table 8.
 6. `sbatch visualization/run_visualization.slurm` draws the figures and writes the tables.

@@ -7,7 +7,7 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
 
 from anomaly_detectors.data.datasets import RESULTS
-from visualization.common import DETECTORS, INK, PERIODS, SECONDARY, caption, cpu_dir, save, style_axes
+from visualization.common import DETECTOR_COLORS, DETECTORS, INK, PERIODS, SECONDARY, caption, cpu_dir, save, style_axes
 
 # Fig. 6 shows how the extra silent days of Local over calibrated frozen change with the matched alarm level and the fault size, and how shared adaptation
 # changes with the number of faulty nodes.
@@ -15,7 +15,6 @@ FIGURE = "fig6_robustness"
 LOCAL, FROZEN = "node_local_screened:adaptive_level", "frozen:level_reference"
 SHARED_LEVELS = {"FL12": 12, "FL109": 109}
 TARGETS, DOSES = (1.0, 1.5, 2.0), (3, 6, 9)
-DETECTOR_COLORS = {"mlp_ae": "#004488", "gru": "#BB5566"}
 OFFSETS = {"mlp_ae": -1, "gru": 1}
 TEXT_W, HEIGHT = 7.0, 1.8
 FONT_SIZES = {"font.size": 7, "axes.titlesize": 7, "axes.labelsize": 7, "xtick.labelsize": 6.5, "ytick.labelsize": 6.5, "legend.fontsize": 6.5,

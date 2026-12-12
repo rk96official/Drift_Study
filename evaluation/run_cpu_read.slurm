@@ -24,7 +24,10 @@ SEED=${SEED:-0}
 PERIOD=${PERIOD:-development}
 # Detector-free reads and their commands.
 declare -A ONCE=([screen]="sensor_screen --workers 48" [physics]="physics_screen --step fit --workers 24"
-                 [physics_flags]="physics_screen --step flags --workers 24" [dose]="thermal_dose" [frozen_burden]="frozen_burden --workers 48")
+                 [physics_flags]="physics_screen --step flags --workers 24" [dose]="thermal_dose" [frozen_burden]="frozen_burden --workers 48"
+                 [learning_rate]="cpu_sensitivity --part learning_rate --workers 24" [seeds]="cpu_sensitivity --part seeds --workers 24"
+                 [after_detection]="cpu_thermal_checks --part after_detection --workers 16"
+                 [achieved_rates]="cpu_thermal_checks --part achieved_rates --workers 16")
 for S in ${SEED//+/ }; do
     for P in ${PERIOD//+/ }; do
         for R in ${READ//+/ }; do

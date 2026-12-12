@@ -84,3 +84,12 @@ def two_stage(gains, a, b, rng):
         for _ in range(BOOT)
     ]
     return dict(lo95_2stage=float(np.percentile(draws, 2.5)), hi95_2stage=float(np.percentile(draws, 97.5)))
+
+
+# A statistic of the placements with its 95 % bootstrap interval, drawing rotations and then placements within each drawn rotation.
+def record_interval(frame, value, statistic, rng, draws=2000):
+    groups = [g[value].to_numpy(float) for _, g in frame.groupby("record")]
+    boot = np.empty(draws)
+    for k in range(draws):
+        boot[k] = statistic(np.concatenate([rng.choice(groups[i], len(groups[i])) for i in rng.integers(0, len(groups), len(groups))]))
+    return float(statistic(frame[value].to_numpy(float))), float(np.quantile(boot, 0.025)), float(np.quantile(boot, 0.975))

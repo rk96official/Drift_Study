@@ -3,8 +3,8 @@ import pandas as pd
 
 from visualization.common import DBL_W, DETECTORS, FS, INK, SECONDARY, caption, m100_dir, save, style_axes
 
-# Fig. 7 shows the M100 test change from trailing frozen in event recall and in the alarm-rate difference D for five configurations.
-FIGURE = "fig7_m100"
+# Fig. 8 shows the M100 test change from trailing frozen in event recall and in the alarm-rate difference D for five configurations.
+FIGURE = "fig8_m100"
 ROWS = (("calibrated_frozen", "Calibrated frozen"), ("node_local", "Local"), ("fleet", "Shared"), ("monthly_blind", "Monthly, all data"),
         ("monthly_filtered", "Monthly, self-masked"))
 ENDPOINTS = (("event", "Change in event recall (pp)", "Event recall"), ("pert", "Change in alarm difference $D$ (pp)", "Alarm difference $D$"))

@@ -1,0 +1,12 @@
+group,source,window,median_c,p90_c,median_sd
+Change from the seven-day baseline,Unmodified,Onset,3.958337783813477,16.143544006347657,0.5488643646240234
+Change from the seven-day baseline,Unmodified,Day 7,6.967363357543945,19.5565242767334,0.949969083070755
+Change from the seven-day baseline,Nagios event,Onset,6.143056869506836,15.66590518951416,0.8282767832279205
+Injected change relative to the original window,Seven-day thermal ramp,Day 7,8.83348274230957,,1.1454936265945437
+Injected change relative to the original window,28-day thermal ramp,Day 7,2.2083702087402344,,0.2866016775369644
+Injected change relative to the original window,Offset,Day 7,15.410736083984377,,2.0
+Injected change relative to the original window,Six-hour ramp,Onset,7.427116394042969,,0.9638888835906982
+Injected change relative to the original window,Six-hour ramp,Day 7,15.410736083984377,,2.0
+Injected change relative to the original window,Stuck,Day 7,5.996180534362793,,0.8238448202610016
+Injected change relative to the original window,Variance,Day 7,0.3217010498046875,,0.0456209257245063
+Injected change relative to the original window,Correlation break,Day 7,0.0,,0.0

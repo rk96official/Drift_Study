@@ -44,6 +44,10 @@ for DET in ${DETECTOR//+/ }; do
                     heat_confirm) [ ${FIRST} = 0 ] || step 16 8 runs.cpu_partition_extras --part ${PT} ${ARGS} ;;
                     tuned_heat|monthly_heat|triggered) [ ${FIRST} = 0 ] || step 32 4 runs.cpu_partition_methods --part ${PT} ${ARGS} ;;
                     selective|monthly|tuning|tuned) step 32 4 runs.cpu_partition_methods --part ${PT} ${ARGS} --period ${P} ${ONLY:+--only ${ONLY//+/,}} ;;
+                    learning_rate) step 16 8 runs.cpu_partition_sensitivity --part learning_rate ${ARGS} --period ${P} ;;
+                    # Test seeds 1 to 4 replay with 8 threads per case and fit their levels with 16.
+                    test_seeds) [ ${FIRST} = 0 ] || { step 16 8 runs.cpu_partition_sensitivity --part test_seeds ${ARGS} --stages replay &&
+                        step 8 16 runs.cpu_partition_sensitivity --part test_seeds ${ARGS} --stages levels; } ;;
                     onset) step 16 8 runs.cpu_partition_onset ${ARGS} --period ${P} ${STAGES:+--stages ${STAGES//+/,}} ${ARMS:+--arms ${ARMS//+/,}} ;;
                     *) echo "unknown part ${PT}"; false ;;
                 esac

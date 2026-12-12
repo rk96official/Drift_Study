@@ -28,6 +28,10 @@ for R in ${READ}; do
         python -m evaluation.m100_screen --workers 44 || { STATUS=1; break; }
         continue
     fi
+    if [ "${R}" = temperature_changes ]; then
+        python -W ignore -m evaluation.m100_temperature_changes --workers 32 || { STATUS=1; break; }
+        continue
+    fi
     case ${R} in
         labels) COMMAND="evaluation.m100_tuned --step labels" ;;
         tuned) COMMAND="evaluation.m100_tuned --step development" ;;

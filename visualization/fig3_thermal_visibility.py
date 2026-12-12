@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.transforms import blended_transform_factory
 
+from evaluation.frontier import record_interval
 from visualization.common import DBL_W, DETECTORS, FS, GRID, INK, MUTED, SECONDARY, SPEC_COLORS, caption, cpu_dir, save, style_axes
 
 # Fig. 3 compares calibrated frozen with local adaptation on the 7-day 9 C ramp, at background episodes matched to 1.5 times trailing frozen.
@@ -14,7 +15,6 @@ SPECS = (("frozen:level_reference", "Calibrated frozen"), ("node_local_screened:
 PANELS = (("detected", "Detected at least once (%)", "Initial detection", np.mean, 100, (0, 100), "%"),
           ("silent", "Silent fault-days (%)", "Continued visibility", np.mean, 100, (0, 100), "%"),
           ("longest", "Median longest silent interval (days)", "Longest silent interval", np.median, 1, (0, 60), " d"))
-BOOT = 2000
 GROUP_GAP = 0.7
 FONT_SIZE = 1.3 * FS
 FONT_KEYS = ("font.size", "axes.labelsize", "xtick.labelsize", "ytick.labelsize", "legend.fontsize")
@@ -26,22 +26,13 @@ def placement_rows(detector):
     return rows[keep].assign(detected=lambda f: f.detected.astype(float), silent=lambda f: f.silent_common, longest=lambda f: f.common_longest.astype(float))
 
 
-# A statistic of the placements with its 95 % bootstrap interval, drawing rotations and then placements within each drawn rotation.
-def two_stage(frame, value, statistic, rng):
-    groups = [g[value].to_numpy(float) for _, g in frame.groupby("record")]
-    draws = np.empty(BOOT)
-    for k in range(BOOT):
-        draws[k] = statistic(np.concatenate([rng.choice(groups[i], len(groups[i])) for i in rng.integers(0, len(groups), len(groups))]))
-    return float(statistic(frame[value].to_numpy(float))), float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))
-
-
 def summary(cells, rng):
     out = []
     for detector, rows in cells.items():
         for spec, label in SPECS:
             part = rows[rows.spec == spec]
             for value, _, _, statistic, scale, _, _ in PANELS:
-                estimate, lo, hi = two_stage(part, value, statistic, rng)
+                estimate, lo, hi = record_interval(part, value, statistic, rng)
                 out.append(dict(detector=detector, spec=spec, configuration=label, measure=value, placements=len(part), estimate=scale * estimate,
                                 lo=scale * lo, hi=scale * hi))
     return pd.DataFrame(out)

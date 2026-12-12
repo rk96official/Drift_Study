@@ -19,6 +19,7 @@ CANVAS_SCALE = 8.8 / COL_W
 FS = 15 / CANVAS_SCALE
 FONT_STACK = ["Arial", "Liberation Sans", "Nimbus Sans", "DejaVu Sans"]
 INK, SECONDARY, MUTED, GRID, BASELINE, SURFACE = "#222222", "#555555", "#8C8C8C", "#D9D9D9", "#BFBFBF", "#FFFFFF"
+DETECTOR_COLORS = {"mlp_ae": "#0B2E59", "gru": "#E69F00"}
 SPEC_COLORS = {"frozen:level_reference": "#0072B2", "node_local_screened:adaptive_level": "#009E73", "node_local_clean:adaptive_level": "#56B4E9",
                "monthly_blind:fixed": "#117733", "monthly_filtered:fixed": "#228877", "monthly_oracle_pert:fixed": "#6699CC"}
 
@@ -61,7 +62,7 @@ def apply_style():
                          "grid.linewidth": 0.6 / scale, "grid.alpha": 0.45, "grid.color": GRID, "axes.edgecolor": INK, "axes.labelcolor": INK, "xtick.color": INK,
                          "ytick.color": INK, "xtick.major.width": 1.1 / scale, "ytick.major.width": 1.1 / scale, "xtick.major.size": 2.2, "ytick.major.size": 2.2,
                          "xtick.minor.size": 1.5, "ytick.minor.size": 1.5, "axes.labelpad": 7.0 / scale, "axes.spines.top": False, "axes.spines.right": False,
-                         "axes.axisbelow": True, "figure.facecolor": SURFACE, "savefig.facecolor": SURFACE, "savefig.dpi": 600, "legend.frameon": False,
+                         "axes.axisbelow": True, "figure.facecolor": SURFACE, "savefig.facecolor": SURFACE, "savefig.dpi": 600, "pdf.fonttype": 42, "legend.frameon": False,
                          "legend.handlelength": 1.6, "legend.columnspacing": 1.0})
 
 
@@ -82,7 +83,8 @@ def caption(ax, letter, text):
     ax.set_xlabel(f"{label}\n{line}" if label else line, linespacing=1.6)
 
 
-# Save as a 600 dpi PNG, cropped to the content with a pad in inches.
+# Save as a 600 dpi PNG and a vector PDF, cropped to the content with a pad in inches.
 def save(fig, name, pad=0.02):
-    fig.savefig(plots_dir() / f"{name}.png", bbox_inches="tight", pad_inches=pad)
+    for suffix in ("png", "pdf"):
+        fig.savefig(plots_dir() / f"{name}.{suffix}", bbox_inches="tight", pad_inches=pad)
     plt.close(fig)
